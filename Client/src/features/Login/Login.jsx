@@ -1,73 +1,65 @@
-import React, { useState } from 'react';
-import bgVid from '../../assets/loginBackgroundVid.mp4';
-import axios from 'axios';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { EyeRegular, EyeOffRegular, LockClosedRegular } from '@fluentui/react-icons';
+import API from '../../services/api';
+import { saveSession } from '../../services/session';
 
-export default function Login() {
+export default function Login({ onLogin }) {
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  const navigate = useNavigate();
-
-  const [password , setPassword] = useState("");
-
-  const handlePasswordChange = (e) =>{
-    setPassword(e.target.value);
-  }
-  
-  const handleKeyDown = (event) => {
-    // Check if the pressed key is Enter
-    if (event.key === 'Enter') {
-      handleOnLogin();
+  async function signIn(event) {
+    event.preventDefault();
+    if (busy || !password) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await API.post('/auth/login', { password });
+      saveSession(data.token, data.expiresIn);
+      setPassword('');
+      onLogin();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to reach the server. Try again.');
+    } finally {
+      setBusy(false);
     }
-  };
-
- const handleOnLogin = async () => {
-  try {
-    const res = await axios.post(import.meta.env.VITE_API_BACKEND_URL + "/auth/login", { password: password });
-    
-    if (res.data.success) {
-      console.log(res.data.message);
-      const now = new Date();
-      
-      // 🚀 THE FIX: Stringify the object so localStorage can store it safely!
-      const sessionData = {
-        token: res.data.token,
-        expiry: now.getTime() + (1000 * 60 * 60 * 24) // 💡 Pro-tip: 1000*5 is only 5 seconds! Changed to 24 hours so you don't get instantly logged out.
-      };
-      
-      localStorage.setItem('LifeOs_token', JSON.stringify(sessionData));
-      navigate('/');
-    } else {
-      console.log(res.data.message);
-    }
-  } catch (error) {
-    console.log("The error from handle login, Error: " + error);
   }
-};
 
   return (
-    <div id='login-background' className='relative flex h-screen w-screen items-center justify-center overflow-hidden transition-all duration-1000'>
-        {/* LAYER 1: The 90-Degree Rotated Full-Screen Background Video */}
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute h-screen w-screen min-h-[100vw] min-w-[100vh] z-2 -rotate-90 object-contain mix-blend-luminosity"
-        >
-          <source src={bgVid} type="video/mp4" />
-        </video>
-
-        {/* Displayed content */}
-        <h1 className='text-white z-10'>Welcome Warrior</h1>
-        <div className='h-32 w-80 rounded-2xl bg-[rgba(0,0,0,0.4)] z-10 flex flex-col p-2 items-center gap-2'>
-          <input onKeyDown={handleKeyDown} onChange={handlePasswordChange} value={password} type="text" placeholder='Enter you password' className='h-12 w-full p-2 border-2 rounded-2xl outline-none text-2xl'/>
-          <button onClick={handleOnLogin} className='h-12 w-full p-2 bg-blue-600 text-white font-bold text-3xl rounded-2xl flex justify-center items-center cursor-pointer hover:bg-blue-700'>Login</button>
-        </div>
-
-        {/* //Logo */}
-        <div className='absolute top-0 left-0 h-auto w-auto flex justify-center items-center z-10 p-5 text-3xl'>
-          LifeOs
-        </div>
+    <div className="auth-screen">
+      <div className="auth-layout">
+        <section className="auth-intro">
+          <div className="brand"><span className="brand-mark">L</span><span>LifeOS</span></div>
+          <h1>Make progress.<br /><span>Every day.</span></h1>
+          <p>One private workspace for coding practice, projects, tasks and your personal routines.</p>
+          <div className="auth-preview" aria-hidden="true">
+            <div className="preview-header"><span>Daily focus</span><span>Workspace</span></div>
+            {['Coding practice', 'Project milestones', 'Content planning'].map((item, i) => (
+              <div className="preview-row" key={item}><span className={`preview-dot dot-${i}`} />{item}<span className="preview-line" /></div>
+            ))}
+          </div>
+        </section>
+        <section className="auth-card">
+          <div className="auth-lock"><LockClosedRegular /></div>
+          <h2>Welcome back</h2>
+          <p>Sign in to your private LifeOS workspace.</p>
+          <form onSubmit={signIn}>
+            <label htmlFor="password">Workspace password</label>
+            <div className="password-field">
+              <input id="password" type={visible ? 'text' : 'password'} autoComplete="current-password"
+                value={password} onChange={e => setPassword(e.target.value)} required placeholder="Enter your password" />
+              <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(v => !v)}>
+                {visible ? <EyeOffRegular /> : <EyeRegular />}
+              </button>
+            </div>
+            {error && <p className="feedback-error" role="alert">{error}</p>}
+            <button type="submit" className="primary-button auth-submit" disabled={busy || !password}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+        </section>
+      </div>
     </div>
-  )
+  );
 }

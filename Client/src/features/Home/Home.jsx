@@ -1,266 +1,128 @@
-// client/src/features/Dashboard/DashboardOverview.jsx
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState, useCallback } from 'react';
+import { ArrowClockwiseRegular, CodeRegular, BriefcaseRegular, ListRegular, CheckmarkCircleRegular, ChevronRightRegular } from '@fluentui/react-icons';
 import API from '../../services/api';
-import { 
-  BoardRegular, AccessTimeRegular, CodeRegular, 
-  VideoClipRegular, CheckmarkCircleRegular, FlashRegular,
-  PulseRegular, ArrowClockwiseRegular, OpenRegular,
-  CheckmarkSquareRegular
-} from '@fluentui/react-icons';
+import { useNavigation } from '../../contexts/NavigationContext';
+import Loader from '../../components/Loader/Loader';
 
-export default function DashboardOverview() {
-  const [metrics, setMetrics] = useState({ dsaSolvedToday: 0, activeProjects: 0, pendingContent: 0, activeTasksCount: 0 });
-  const [dsaDeck, setDsaDeck] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [contentTasks, setContentTasks] = useState([]);
-  const [aiTasks, setAiTasks] = useState([]); // 🟩 Track the new standalone Tasks collection
+const ritualLabels = [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
+const dateKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+function readRitual() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('lifeos.ritual.v2') || 'null');
+    if (stored?.date === dateKey() && stored.values && typeof stored.values === 'object') return { morning: Boolean(stored.values.morning), afternoon: Boolean(stored.values.afternoon), evening: Boolean(stored.values.evening) };
+  } catch { /* start a fresh checklist if storage is malformed */ }
+  return { morning: false, afternoon: false, evening: false };
+}
+
+function Metric({ label, value, detail, Icon, color, onClick }) {
+  return <button type="button" className="metric-card" onClick={onClick}>
+    <div className="metric-top"><span>{label}</span><span className={`metric-icon ${color}`}><Icon /></span></div>
+    <strong>{value}</strong><small>{detail}</small>
+  </button>;
+}
+
+function Panel({ title, action, onAction, children }) {
+  return <section className="dashboard-panel">
+    <div className="panel-heading"><h2>{title}</h2>{action && <button className="text-button" onClick={onAction}>{action}<ChevronRightRegular /></button>}</div>
+    {children}
+  </section>;
+}
+
+function Empty({ children }) {
+  return <p className="dashboard-empty">{children}</p>;
+}
+
+export default function Home() {
+  const { setActiveTab } = useNavigation();
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isServerOnline, setIsServerOnline] = useState(true);
+  const [error, setError] = useState('');
+  const [ritual, setRitual] = useState(readRitual);
 
-  const [ritual, setRitual] = useState(() => {
-    const saved = localStorage.getItem('lifeos_369_ritual');
-    return saved ? JSON.parse(saved) : { morning: false, afternoon: false, evening: false };
-  });
-
-  useEffect(() => {
-    localStorage.setItem('lifeos_369_ritual', JSON.stringify(ritual));
-  }, [ritual]);
-
-  const fetchDashboardOverviewData = async () => {
+  const refresh = useCallback(async signal => {
+    setLoading(true);
+    setError('');
     try {
-      // 📡 Execute all collection reads concurrently across data nodes
-      const [dsaRes, projectRes, contentRes, taskRes] = await Promise.all([
-        API.get('/dsa/getDeck'),
-        API.get('/projects/all'),
-        API.get('/content/active'),
-        API.get('/task/allTask') // 🟩 Hit your new clean endpoint
-      ]);
-
-      if (dsaRes.data.success) {
-        setDsaDeck(dsaRes.data.data.slice(0, 3)); 
-        setMetrics(prev => ({ ...prev, dsaSolvedToday: dsaRes.data.solvedTodayCount || 0 }));
-      }
-      if (projectRes.data.success) {
-        setProjects(projectRes.data.data.slice(0, 2)); 
-        setMetrics(prev => ({ ...prev, activeProjects: projectRes.data.data.length }));
-      }
-      if (contentRes.data.success) {
-        setContentTasks(contentRes.data.data.slice(0, 3)); 
-        setMetrics(prev => ({ ...prev, pendingContent: contentRes.data.data.length }));
-      }
-      if (taskRes.data.success) {
-        // Filter out completed tasks so only active roadmaps are showing
-        const activeBlueprints = (taskRes.data.data || []).filter(t => t.status !== 'completed');
-        setAiTasks(activeBlueprints.slice(0, 3)); // Slice top 3 items for display density
-        setMetrics(prev => ({ ...prev, activeTasksCount: activeBlueprints.length }));
-      }
+      const response = await API.get('/dashboard', { signal });
+      if (!signal?.aborted) setData(response.data);
     } catch (err) {
-      console.error("Dashboard engine link dropped:", err);
+      if (!signal?.aborted) setError(err.response?.data?.message || 'Could not load your workspace. Try again.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
-
-  const checkServerHealth = async () => {
-    try {
-      const response = await API.get('/ready');
-      setIsServerOnline(response.status === 200);
-    } catch (err) {
-      setIsServerOnline(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardOverviewData();
-    checkServerHealth();
-    const interval = setInterval(checkServerHealth, 10000);
-    return () => clearInterval(interval);
   }, []);
 
-  return (
-    loading ? (
-      <div className="flex flex-col items-center justify-center space-y-3 w-full bg-[#0a0a0a] h-screen font-mono">
-        <div className="h-5 w-5 rounded-full border border-t-white border-zinc-800 animate-spin" />
-        <span className="text-[9px] text-gray-500 uppercase tracking-widest animate-pulse">Syncing Central Matrix...</span>
+  useEffect(() => {
+    const controller = new AbortController();
+    refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+  useEffect(() => {
+    localStorage.setItem('lifeos.ritual.v2', JSON.stringify({ date: dateKey(), values: ritual }));
+  }, [ritual]);
+
+  if (loading && !data) return <Loader label="Loading your overview…" />;
+  if (!data) return <div className="page-content"><h1>Overview</h1><div className="dashboard-panel feedback-error" role="alert">{error}<button className="primary-button" onClick={() => refresh()}>Retry</button></div></div>;
+
+  const { deck, counts, projects, tasks, content, week } = data;
+  const progress = Math.min(100, Math.round(deck.solvedTodayCount / deck.target * 100));
+  const weekTotal = week.reduce((sum, day) => sum + day.passed, 0);
+  const maxDay = Math.max(5, ...week.map(day => day.passed + day.failed));
+
+  return <div className="page-content dashboard">
+    <header className="page-heading">
+      <div><p className="date-label">{new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p><h1>Overview</h1><p>Keep your priorities and next steps in view.</p></div>
+      <button className="secondary-button" disabled={loading} onClick={() => refresh()}><ArrowClockwiseRegular /> {loading ? 'Refreshing…' : 'Refresh'}</button>
+    </header>
+    {error && <div className="feedback-error" role="alert">{error} Showing the previous successful overview.</div>}
+    <section className="focus-card">
+      <div><span className="focus-label">TODAY'S FOCUS</span><h2>Build your coding habit.</h2><p>{deck.solvedTodayCount} of {deck.target} problems passed today · {deck.reviewedTodayCount} reviewed</p>
+        <button className="primary-button" onClick={() => setActiveTab('dsa')}>Continue coding practice <ChevronRightRegular /></button>
       </div>
-    ) : (
-      <div className="flex-1 h-screen overflow-y-auto bg-[#0a0a0a] text-zinc-100 p-10 space-y-8 animate-fade-in font-sans relative">
-        
-        {/* TOP STATUS HUB BAR HEADER */}
-        <div className="flex items-center justify-between border-b border-zinc-900 pb-5">
-          <div className="text-left space-y-1">
-            <h1 className="text-2xl font-black text-white uppercase tracking-tight font-mono flex items-center space-x-2">
-              <BoardRegular className="text-xl text-purple-400" />
-              <span>LifeOS Command Deck</span>
-            </h1>
-            <p className="text-xs text-zinc-500 font-mono">Unified Full-Stack Operational Control Center</p>
-          </div>
-          <div className="flex items-center space-x-5 text-zinc-500">
-            <button 
-              onClick={() => { setLoading(true); fetchDashboardOverviewData(); }}
-              className="p-1.5 rounded-lg border border-zinc-900 bg-zinc-950/40 hover:text-white transition-all"
-            >
-              <ArrowClockwiseRegular className="text-lg" />
-            </button>
-            <div className="relative group">
-              <PulseRegular className={`text-2xl transition-colors duration-500 ${isServerOnline ? 'text-emerald-400' : 'text-red-500'}`} />
-              <span className={`absolute top-0 right-0 flex h-2 w-2 rounded-full ${isServerOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500 animate-ping'}`} />
+      <div className="progress-ring" style={{ '--progress': `${progress}%` }} role="img" aria-label={`${progress}% of daily coding goal`}><div><strong>{progress}%</strong><small>Daily goal</small></div></div>
+    </section>
+    <div className="metrics-grid">
+      <Metric label="Projects" value={counts.projects} detail="All project workspaces" Icon={BriefcaseRegular} color="violet" onClick={() => setActiveTab('project')} />
+      <Metric label="Open tasks" value={counts.tasks} detail="Tasks awaiting completion" Icon={CheckmarkCircleRegular} color="green" onClick={() => setActiveTab('add')} />
+      <Metric label="Content queue" value={counts.content} detail="Ideas and work in progress" Icon={ListRegular} color="amber" onClick={() => setActiveTab('content')} />
+    </div>
+    <div className="dashboard-grid">
+      <Panel title="Practice activity" action="Coding practice" onAction={() => setActiveTab('dsa')}>
+        <div className="chart-summary"><strong>{weekTotal}</strong><span>passed in the last 7 study days</span></div>
+        <div className="weekly-chart" role="group" aria-label="7-day practice activity">
+          {week.map(d => <div className="chart-day" key={d.day}>
+            <div className="chart-value">{d.passed + d.failed}</div>
+            <div className="bar-track" aria-label={`${d.day}: ${d.passed} passed, ${d.failed} need review`}>
+              <div className="bar-failed" style={{ height: `${d.failed / maxDay * 100}%` }} title={`${d.failed} need review`} />
+              <div className="bar-passed" style={{ height: `${d.passed / maxDay * 100}%` }} title={`${d.passed} passed`} />
             </div>
-          </div>
+            <small>{new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' }).format(new Date(d.day + 'T00:00:00Z'))}</small>
+          </div>)}
         </div>
-
-        {/* METRICS ROW */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="rounded-xl border border-zinc-900 bg-[#131313] p-5 flex items-center justify-between">
-            <div className="text-left space-y-1">
-              <p className="text-[9px] font-mono uppercase text-zinc-500 tracking-wider">Algorithmic Spacing</p>
-              <p className="text-2xl font-bold font-mono text-white">{metrics.dsaSolvedToday} <span className="text-xs text-zinc-600">/ 5 Done</span></p>
-            </div>
-            <CodeRegular className="text-2xl text-blue-400" />
-          </div>
-          <div className="rounded-xl border border-zinc-900 bg-[#131313] p-5 flex items-center justify-between">
-            <div className="text-left space-y-1">
-              <p className="text-[9px] font-mono uppercase text-zinc-500 tracking-wider">Architecture Pipeline</p>
-              <p className="text-2xl font-bold font-mono text-white">{metrics.activeProjects}</p>
-            </div>
-            <FlashRegular className="text-2xl text-purple-400" />
-          </div>
-          <div className="rounded-xl border border-zinc-900 bg-[#131313] p-5 flex items-center justify-between">
-            <div className="text-left space-y-1">
-              <p className="text-[9px] font-mono uppercase text-zinc-500 tracking-wider">AI Blueprint Tracks</p>
-              <p className="text-2xl font-bold font-mono text-white">{metrics.activeTasksCount}</p>
-            </div>
-            <CheckmarkSquareRegular className="text-2xl text-emerald-400" />
-          </div>
-          <div className="rounded-xl border border-zinc-900 bg-[#131313] p-5 flex items-center justify-between">
-            <div className="text-left space-y-1">
-              <p className="text-[9px] font-mono uppercase text-zinc-500 tracking-wider">Ritual Synergy</p>
-              <p className="text-xs font-mono font-bold text-amber-400 uppercase pt-1 tracking-wider">
-                {Object.values(ritual).filter(Boolean).length === 3 ? "⚡ COMPLETE PEAK" : "🔋 SYNC RENDERING"}
-              </p>
-            </div>
-            <AccessTimeRegular className="text-2xl text-amber-400" />
-          </div>
-        </div>
-
-        {/* WORKSPACE SECTORS ROW */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          
-          {/* LEFT SECTOR COLUMN: REVISION ARRAY & BLUEPRINTS */}
-          <div className="space-y-6 flex flex-col justify-between">
-            
-            {/* PANEL 1: DSA QUEUE */}
-            <div className="rounded-2xl border border-zinc-900 bg-[#131313] p-6 text-left space-y-4 flex-1">
-              <h3 className="text-xs font-bold uppercase font-mono tracking-widest text-zinc-500">Active Spaced Repetition Array</h3>
-              <div className="space-y-2.5 pt-1">
-                {dsaDeck.length === 0 ? (
-                  <div className="p-8 text-center font-mono text-[10px] text-zinc-700 border border-dashed border-zinc-900 rounded-xl bg-zinc-950/20">⚡ Queue clear. All today's revisions satisfied.</div>
-                ) : (
-                  dsaDeck.map((prob, idx) => (
-                    <div key={prob._id || idx} className="flex items-center justify-between p-3.5 rounded-xl border border-zinc-900/60 bg-zinc-950/30 hover:border-zinc-800 transition-all font-mono text-xs group">
-                      <div className="flex items-center space-x-3 truncate">
-                        <span className="text-zinc-600 font-bold">#0{idx + 1}</span>
-                        <a href={prob.problemUrl} target="_blank" rel="noreferrer" className="text-zinc-200 font-sans font-semibold hover:text-white hover:underline truncate inline-flex items-center space-x-1.5">
-                          <span>{prob.title}</span>
-                          <OpenRegular className="text-[10px] opacity-0 group-hover:opacity-100 text-zinc-500 transition-opacity" />
-                        </a>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold tracking-wider uppercase ${prob.status === 'Revision' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'}`}>
-                        {prob.status}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* PANEL 2: NEW STANDALONE AI TASK TRACKS */}
-            <div className="rounded-2xl border border-zinc-900 bg-[#131313] p-6 text-left space-y-4 flex-1">
-              <h3 className="text-xs font-bold uppercase font-mono tracking-widest text-zinc-500">Active AI Blueprint Checklists</h3>
-              <div className="space-y-2.5 pt-1">
-                {aiTasks.length === 0 ? (
-                  <div className="p-8 text-center font-mono text-[10px] text-zinc-700 border border-dashed border-zinc-900 rounded-xl bg-zinc-950/20">🛰️ Operational terminal clear. No pending roadmaps.</div>
-                ) : (
-                  aiTasks.map((task, idx) => {
-                    const doneCount = task.steps?.filter(s => s.isCompleted).length || 0;
-                    const totalCount = task.steps?.length || 0;
-                    return (
-                      <div key={task._id || idx} className="flex items-center justify-between p-3.5 rounded-xl border border-zinc-900/60 bg-zinc-950/30 hover:border-zinc-800 transition-all font-mono text-xs">
-                        <div className="flex flex-col space-y-1 truncate max-w-[220px]">
-                          <span className="text-zinc-200 font-sans font-semibold truncate tracking-wide">{task.title}</span>
-                          <span className="text-[10px] text-zinc-500 truncate font-mono">
-                            Sub-steps initialized: {totalCount}
-                          </span>
-                        </div>
-                        <span className={`px-2 py-0.5 rounded text-[9px] font-mono tracking-wider border ${
-                          task.status === 'in-progress' 
-                            ? 'bg-violet-500/10 text-violet-400 border-violet-500/20' 
-                            : 'bg-zinc-950 text-zinc-400 border-zinc-800'
-                        }`}>
-                          {doneCount}/{totalCount} Done
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* PANEL 3: MANIFESTATION RITUAL */}
-            <div className="rounded-2xl border border-zinc-900 bg-[#131313] p-6 text-left space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase font-mono tracking-widest text-zinc-500">3-6-9 Dynamic Manifest Ritual</h3>
-                <span onClick={() => setRitual({ morning: false, afternoon: false, evening: false })} className="text-[9px] font-mono text-zinc-600 hover:text-zinc-400 uppercase cursor-pointer tracking-wider">Reset Cycle</span>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <button onClick={() => setRitual(prev => ({ ...prev, morning: !prev.morning }))} className={`p-4 rounded-xl border font-mono text-center transition-all active:scale-95 flex flex-col items-center justify-center space-y-1 ${ritual.morning ? 'border-amber-500/30 bg-amber-500/5 text-amber-400 shadow-lg' : 'border-zinc-900 bg-zinc-950/20 text-zinc-600 hover:text-zinc-400'}`}><span className="text-[10px] font-black tracking-widest uppercase">3x Morning</span></button>
-                <button onClick={() => setRitual(prev => ({ ...prev, afternoon: !prev.afternoon }))} className={`p-4 rounded-xl border font-mono text-center transition-all active:scale-95 flex flex-col items-center justify-center space-y-1 ${ritual.afternoon ? 'border-amber-500/30 bg-amber-500/5 text-amber-400 shadow-lg' : 'border-zinc-900 bg-zinc-950/20 text-zinc-600 hover:text-zinc-400'}`}><span className="text-[10px] font-black tracking-widest uppercase">6x Afternoon</span></button>
-                <button onClick={() => setRitual(prev => ({ ...prev, evening: !prev.evening }))} className={`p-4 rounded-xl border font-mono text-center transition-all active:scale-95 flex flex-col items-center justify-center space-y-1 ${ritual.evening ? 'border-amber-500/30 bg-amber-500/5 text-amber-400 shadow-lg' : 'border-zinc-900 bg-zinc-950/20 text-zinc-600 hover:text-zinc-400'}`}><span className="text-[10px] font-black tracking-widest uppercase">9x Evening</span></button>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT SECTOR COLUMN: PROGRESS GAUGES & STUDIO TRACKS */}
-          <div className="space-y-6">
-            <div className="rounded-2xl border border-zinc-900 bg-[#131313] p-6 text-left space-y-5 shadow-xl">
-              <h3 className="text-xs font-bold uppercase font-mono tracking-widest text-zinc-500">Architecture Pipeline Gauges</h3>
-              <div className="space-y-4 pt-1">
-                {projects.map((proj) => (
-                  <div key={proj._id} className="space-y-2 font-mono text-xs">
-                    <div className="flex items-center justify-between text-zinc-400"><span className="font-sans font-semibold text-zinc-200 tracking-wide">{proj.title}</span><span>{proj.progress}% Complete</span></div>
-                    <div className="h-2 w-full bg-zinc-950 border border-zinc-900 rounded-full overflow-hidden p-0.5">
-                      <div className="h-full bg-gradient-to-r from-purple-500 via-indigo-500 to-emerald-400 rounded-full transition-all duration-700" style={{ width: `${proj.progress}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-900 bg-[#131313] p-6 text-left space-y-4 shadow-xl">
-              <h3 className="text-xs font-bold uppercase font-mono tracking-widest text-zinc-500">Staged Content Studio Queues</h3>
-              <div className="space-y-2.5 pt-1">
-                {contentTasks.length === 0 ? (
-                  <div className="p-8 text-center font-mono text-[10px] text-zinc-700 border border-dashed border-zinc-900 rounded-xl bg-zinc-950/20">🎬 Studio catalog slots empty.</div>
-                ) : (
-                  contentTasks.map((task) => (
-                    <div key={task._id} className="flex items-center justify-between p-3 rounded-xl border border-zinc-900/60 bg-zinc-950/30 text-xs font-mono">
-                      <div className="flex items-center space-x-2.5 truncate max-w-[200px]">
-                        <span className={`h-1.5 w-1.5 rounded-full ${task.status === 'Staged' ? 'bg-blue-400 animate-pulse' : 'bg-zinc-600'}`} />
-                        <span className="text-zinc-300 font-sans font-medium truncate tracking-wide">{task.title}</span>
-                      </div>
-                      <span className={`text-[8px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${task.status === 'Staged' ? 'text-blue-400 border-blue-500/20 bg-blue-500/5' : 'text-zinc-500 border-zinc-800 bg-zinc-900/20'}`}>
-                        {task.status === 'Staged' ? 'Ready' : 'Staged'}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-          
-        </div>
-
-      </div>
-    )
-  );
+        <div className="chart-legend"><span><i className="legend-passed"/>Passed</span><span><i className="legend-failed"/>Needs review</span></div>
+        <p className="muted">History begins when reviews are recorded with the upgraded scheduler.</p>
+      </Panel>
+      <Panel title="Current coding set" action="Open set" onAction={() => setActiveTab('dsa')}>
+        {deck.data.length ? <div className="dashboard-list">{deck.data.map(problem => <div className="dashboard-list-row" key={problem.title}>
+          <span className="list-icon"><CodeRegular /></span><div><strong>{problem.title}</strong><small>{problem.topicTag}</small></div>
+          <span className={`status-pill ${problem.result === 'PASSED' ? 'passed' : problem.result === 'FAILED' ? 'review' : ''}`}>{problem.result === 'PASSED' ? 'Passed' : problem.result === 'FAILED' ? 'Review' : problem.difficulty}</span>
+        </div>)}</div> : <Empty>No problems are due. Come back after the next study-day reset.</Empty>}
+      </Panel>
+      <Panel title="Projects" action="View projects" onAction={() => setActiveTab('project')}>
+        {projects.length ? projects.map(project => <div className="project-progress" key={project._id}><div><strong>{project.title}</strong><span>{project.progress}%</span></div>
+          <div className="linear-track"><div style={{ width: `${project.progress}%` }} /></div></div>) : <Empty>No projects yet.</Empty>}
+      </Panel>
+      <Panel title="Daily routine">
+        <p className="muted">Personal checklist · resets daily (stored in this browser)</p>
+        <div className="ritual-list">{ritualLabels.map(([id, label]) => <label key={id}><input type="checkbox" checked={ritual[id]} onChange={e => setRitual(old => ({ ...old, [id]: e.target.checked }))}/><span>{label}</span></label>)}</div>
+      </Panel>
+      <Panel title="Open tasks" action="View tasks" onAction={() => setActiveTab('add')}>
+        {tasks.length ? <div className="dashboard-list">{tasks.map(task => <div className="dashboard-list-row" key={task._id}><span className="list-icon"><CheckmarkCircleRegular /></span><div><strong>{task.title}</strong><small>{task.steps?.filter(s => s.isCompleted).length || 0} / {task.steps?.length || 0} steps</small></div></div>)}</div> : <Empty>You're all caught up.</Empty>}
+      </Panel>
+      <Panel title="Content queue" action="View content" onAction={() => setActiveTab('content')}>
+        {content.length ? <div className="dashboard-list">{content.map(item => <div key={item._id} className="dashboard-list-row"><span className="list-icon"><ListRegular /></span><div><strong>{item.title}</strong><small>{item.associatedType}</small></div><span className="status-pill">{item.status}</span></div>)}</div> : <Empty>No content ideas queued.</Empty>}
+      </Panel>
+    </div>
+  </div>;
 }

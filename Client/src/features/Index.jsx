@@ -1,29 +1,27 @@
-import React, { useState } from 'react'
-import { Route, Routes } from 'react-router-dom'
-import Home from './Home/Home'
-import Sidebar from '../components/Sidebar/Sidebar'
-import DSA from './DSA/DSA';
-import Project from './Project/Project';
-import Content from './Content/Content';
-import Add from './Add/AddSection'
-import GYM from './Body/BodySection'
-import { NavigationProvider, useNavigation } from '../contexts/NavigationContext'
+import { lazy, Suspense } from 'react';
+import Home from './Home/Home';
+import Sidebar from '../components/Sidebar/Sidebar';
+import Loader from '../components/Loader/Loader';
+import { useNavigation } from '../contexts/NavigationContext';
+
+const sections = {
+  dashboard: Home,
+  dsa: lazy(() => import('./DSA/DSA')),
+  project: lazy(() => import('./Project/Project')),
+  content: lazy(() => import('./Content/Content')),
+  add: lazy(() => import('./Add/AddSection')),
+  gym: lazy(() => import('./Body/BodySection'))
+};
 
 export default function Index() {
-
-    const { activeTab } = useNavigation();
-    
-
+  const { activeTab } = useNavigation();
+  const Section = sections[activeTab] || Home;
   return (
-    <div className='h-screen w-screen flex flex-row items-center justify-start'>
-        <Sidebar currentTab={activeTab}/>
-
-        { activeTab == "dashboard" ? <Home/> : <></> }
-        { activeTab == "dsa" ? <DSA/> : <></> }
-        { activeTab == "project" ? <Project/> : <></> }
-        { activeTab == "content" ? <Content/> : <></> }
-        { activeTab == "add" ? <Add/> : <></> }
-        { activeTab == "gym" ? <GYM/> : <></> }
+    <div className="workspace-shell">
+      <Sidebar />
+      <main className="workspace-main" id="workspace-main">
+        <Suspense fallback={<Loader />}><Section key={activeTab} /></Suspense>
+      </main>
     </div>
-  )
+  );
 }

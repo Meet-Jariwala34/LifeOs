@@ -116,7 +116,7 @@ export default function BodySection() {
                 <span className="tracking-widest text-[11px]">SYNCING PHYSICAL METRICS ENGINE...</span>
             </div>
         ) : (
-            <div className="flex-1 h-screen overflow-y-auto bg-[#070708] text-zinc-100 p-6 md:p-10 space-y-8 animate-fade-in font-sans selection:bg-purple-500/30">
+            <div className="flex-1 min-w-0 min-h-full bg-[#070708] text-zinc-100 p-6 md:p-5 md:p-8 space-y-8 animate-fade-in font-sans selection:bg-purple-500/30">
                 
                 {/* HEADER ZONE */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900 pb-6">

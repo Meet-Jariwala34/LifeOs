@@ -1,24 +1,24 @@
-// backend/models/DsaProblem.js
 const mongoose = require('mongoose');
-
-const DsaProblemSchema = new mongoose.Schema({
+const reviewSchema = new mongoose.Schema({
+  day: String,
+  action: { type: String, enum: ['PASSED', 'FAILED'] },
+  at: Date
+}, { _id: false });
+const schema = new mongoose.Schema({
   title: { type: String, required: true, unique: true, trim: true },
-  problemNumber: { type: Number },
-  topic: { type: String },
+  problemNumber: Number,
   topic: { type: String, required: true },
   difficulty: { type: String, required: true, enum: ['Easy', 'Medium', 'Hard'] },
   problemUrl: { type: String, required: true },
-  
-  // Spaced Repetition Engine Fields
-  revisionStage: { 
-    type: Number, 
-    default: 0 // Stages: 0 = Untouched, 1 = 2 days, 2 = 7 days, 3 = 15 days, 4 = 45 days, 5 = Fully Mastered
-  },
-  nextVisibleRevisionDate: {
-    type: Date,
-    default: Date.now // Default to now so untouched items show up instantly
-  },
-  lastSolvedAt: { type: Date, default: Date.now }
+  patternType: String,
+  revisionStage: { type: Number, default: 0, min: 0, max: 5 },
+  nextVisibleRevisionDate: { type: Date, default: Date.now },
+  lastSolvedAt: Date,
+  lastReviewDay: String,
+  lastResult: { type: String, enum: ['PASSED', 'FAILED'] },
+  reviews: { type: [reviewSchema], default: [] }
 });
-
-module.exports = mongoose.model('DsaProblem', DsaProblemSchema);
+schema.index({ revisionStage: 1, nextVisibleRevisionDate: 1, title: 1 });
+schema.index({ lastReviewDay: 1 });
+schema.index({ 'reviews.day': 1 });
+module.exports = mongoose.model('DsaProblem', schema);

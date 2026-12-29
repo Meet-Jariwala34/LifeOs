@@ -1,68 +1,68 @@
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
+const { requireUser, requireUserOrAutomation } = require('./middleware/auth');
 const auth = require('./routes/login');
 const dsa = require('./routes/dsa');
 const project = require('./routes/project');
 const content = require('./routes/content');
 const body = require('./routes/body');
+const { dashboardOverview } = require('./controller/dashboard.controller');
+const { saveToDb, createAITask, getDailySummary } = require('./controller/Project.controller');
+const { stageContentTextOnly } = require('./controller/content.controller');
 
 const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 const allowedOrigins = [
-  process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replace(/\/$/, "") : null,
-  "http://localhost:5173",
-  "http://localhost:3000"
+  process.env.FRONTEND_URL?.replace(/\/$/, ''),
+  ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:5173', 'http://localhost:3000'] : [])
 ].filter(Boolean);
 
 app.use(cors({
-  origin: function (origin, callback) {
-    // Allow server-to-server requests or local debugging passes with no origin
-    if (!origin) return callback(null, true);
-    
-    if (allowedOrigins.indexOf(origin) === -1) {
-      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
-      return callback(new Error(msg), false);
-    }
-    return callback(null, true);
+  origin(origin, cb) {
+    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    const error = new Error('Origin not allowed.');
+    error.status = 403;
+    cb(error);
   },
-  credentials: true
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-LifeOS-Automation-Key']
 }));
-
-app.use(express.json());
-
-//Admin login route
-app.use('/api/auth', auth);
-app.use("/api/dsa",dsa);
-app.use('/api/projects', project);
-app.use('/api/content',content);
-app.use('/api/task', project);
-app.use('/api/body',body);
+app.use(express.json({ limit: '256kb' }));
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+});
 
 app.get('/api/ready', (req, res) => {
-  res.json({ message: "Hello World !!" });
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ success: ready, status: ready ? 'ready' : 'unavailable' });
 });
+app.use('/api/auth', auth);
 
-//ERROR HANDLING 
-// --- PLACE THIS AFTER ALL YOUR VALID API ROUTES ---
+// n8n callbacks retain their existing paths, but only these explicitly listed
+// operations accept the automation key. It never grants browser/dashboard access.
+app.post('/api/projects/database/save', requireUserOrAutomation, saveToDb);
+app.post('/api/task/database/save', requireUserOrAutomation, saveToDb);
+app.post('/api/task/create', requireUserOrAutomation, createAITask);
+app.post('/api/projects/create', requireUserOrAutomation, createAITask);
+app.post('/api/content/stage-text', requireUserOrAutomation, stageContentTextOnly);
+app.get('/api/task/daily-summary', requireUserOrAutomation, getDailySummary);
+app.get('/api/projects/daily-summary', requireUserOrAutomation, getDailySummary);
 
-// 1. Catch-All for Unhandled API Routes (404 Not Found)
-app.use((req, res, next) => {
-  const error = new Error(`Route Not Found - ${req.originalUrl}`);
-  res.status(404);
-  next(error);
-});
+app.get('/api/dashboard', requireUser, dashboardOverview);
+app.use('/api/dsa', requireUser, dsa);
+app.use('/api/projects', requireUser, project);
+app.use('/api/task', requireUser, project);
+app.use('/api/content', requireUser, content);
+app.use('/api/body', requireUser, body);
 
-// 2. Global Exception Handler Middleware (500 Server Error)
+app.use((req, res) => res.status(404).json({ success: false, message: 'Route not found.' }));
 app.use((err, req, res, next) => {
-  // If status code is still 200, default it to a 500 server error
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
-  
-  res.status(statusCode).json({
-    success: false,
-    message: err.message,
-    // Only show error stack traces in development mode to keep production secure
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack,
-  });
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error('Request failed:', err.name);
+  res.status(status).json({ success: false, message: status === 500 ? 'Unexpected server error.' : err.message });
 });
-
-// Export the configured app instance
 module.exports = app;

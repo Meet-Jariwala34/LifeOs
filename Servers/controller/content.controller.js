@@ -43,7 +43,6 @@ exports.completeContentTask = async (req, res) => {
     await task.save();
 
     // Wait exactly 2000ms to fulfill the intentional UI processing delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
 
     return res.status(200).json({ 
       success: true, 
@@ -79,7 +78,6 @@ exports.stageContentTextOnly = async (req, res) => {
         status: 'Staged',
         associatedType,
         relatedProjectName: relatedProjectName || '',
-        status: 'Planned', 
         'aiMetadata.optimizedTitle': optimizedTitle || title,
         'aiMetadata.description': description || '',
         'aiMetadata.tags': tags || [],

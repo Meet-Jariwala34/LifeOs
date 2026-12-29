@@ -15,11 +15,7 @@ export default function AddProjectModal({ isOpen, onClose, onProjectCreated }) {
     setIsGenerating(true);
 
     try {
-      const minimumDelayPromise = new Promise(resolve => setTimeout(resolve, 2500));
-      const [response] = await Promise.all([
-        API.post('/projects/add', { title, description, baseTech }),
-        minimumDelayPromise
-      ]);
+      const response = await API.post('/projects/add', { title, description, baseTech });
 
       if (response.data.success) {
         onProjectCreated(response.data.data);
