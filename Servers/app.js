@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const { requireUser, requireUserOrAutomation } = require('./middleware/auth');
+const { parseOrigins } = require('./config/runtime');
 const auth = require('./routes/login');
 const dsa = require('./routes/dsa');
 const project = require('./routes/project');
@@ -15,7 +16,7 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 const allowedOrigins = [
-  process.env.FRONTEND_URL?.replace(/\/$/, ''),
+  ...parseOrigins(process.env.FRONTEND_URL),
   ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:5173', 'http://localhost:3000'] : [])
 ].filter(Boolean);
 
@@ -37,8 +38,9 @@ app.use((req, res, next) => {
 
 app.get('/api/ready', (req, res) => {
   const ready = mongoose.connection.readyState === 1;
-  res.status(ready ? 200 : 503).json({ success: ready, status: ready ? 'ready' : 'unavailable' });
+  res.status(ready ? 200 : 503).json({ success: ready, status: ready ? 'ready' : 'unavailable', apiVersion: 2 });
 });
+app.get('/api/version', (req, res) => res.json({ apiVersion: 2 }));
 app.use('/api/auth', auth);
 
 // n8n callbacks retain their existing paths, but only these explicitly listed
@@ -51,7 +53,10 @@ app.post('/api/content/stage-text', requireUserOrAutomation, stageContentTextOnl
 app.get('/api/task/daily-summary', requireUserOrAutomation, getDailySummary);
 app.get('/api/projects/daily-summary', requireUserOrAutomation, getDailySummary);
 
-app.get('/api/dashboard', requireUser, dashboardOverview);
+app.get('/api/dashboard', requireUser, (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) return res.status(503).json({ success: false, message: 'Database temporarily unavailable. Try again shortly.' });
+  next();
+}, dashboardOverview);
 app.use('/api/dsa', requireUser, dsa);
 app.use('/api/projects', requireUser, project);
 app.use('/api/task', requireUser, project);
