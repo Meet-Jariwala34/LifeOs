@@ -3,6 +3,7 @@ import { ArrowClockwiseRegular, CodeRegular, BriefcaseRegular, ListRegular, Chec
 import API from '../../services/api';
 import { useNavigation } from '../../contexts/NavigationContext';
 import Loader from '../../components/Loader/Loader';
+import DailySummary from './DailySummary';
 
 const ritualLabels = [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
 const dateKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -88,6 +89,7 @@ export default function Home() {
       <Metric label="Content queue" value={counts.content} detail="Ideas and work in progress" Icon={ListRegular} color="amber" onClick={() => setActiveTab('content')} />
     </div>
     <div className="dashboard-grid">
+      <DailySummary />
       <Panel title="Practice activity" action="Coding practice" onAction={() => setActiveTab('dsa')}>
         <div className="chart-summary"><strong>{weekTotal}</strong><span>passed in the last 7 study days</span></div>
         <div className="weekly-chart" role="group" aria-label="7-day practice activity">

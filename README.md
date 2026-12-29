@@ -49,3 +49,7 @@ npm run build
 ```
 
 The server tests cover study-day boundaries, revision intervals, candidate selection, weekly activity, authentication, callback scope, readiness and login throttling. The rate limiter is process-local; use a shared store before deploying multiple replicas. No production throughput or latency benchmark has been performed.
+
+### Daily summary automation
+
+Import the [daily summary workflow](automation/LifeOS_Daily_Summary.json), then follow [secure setup and testing](automation/README.md). The daily report is saved to MongoDB and displayed on the authenticated dashboard before Telegram delivery. No additional application database is required.

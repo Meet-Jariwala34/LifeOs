@@ -10,6 +10,7 @@ const body = require('./routes/body');
 const { dashboardOverview } = require('./controller/dashboard.controller');
 const { saveToDb, createAITask, getDailySummary } = require('./controller/Project.controller');
 const { stageContentTextOnly } = require('./controller/content.controller');
+const dailySummary = require('./controller/dailySummary.controller');
 
 const app = express();
 app.disable('x-powered-by');
@@ -50,6 +51,11 @@ app.post('/api/projects/create', requireUserOrAutomation, createAITask);
 app.post('/api/content/stage-text', requireUserOrAutomation, stageContentTextOnly);
 app.get('/api/task/daily-summary', requireUserOrAutomation, getDailySummary);
 app.get('/api/projects/daily-summary', requireUserOrAutomation, getDailySummary);
+
+app.post('/api/automation/daily-summary', requireUserOrAutomation, dailySummary.generate);
+app.post('/api/automation/daily-summary/:date/telegram-sent', requireUserOrAutomation, dailySummary.confirm);
+app.get('/api/daily-summaries', requireUser, dailySummary.history);
+app.post('/api/daily-summaries/:date/retry-telegram', requireUser, dailySummary.release);
 
 app.get('/api/dashboard', requireUser, dashboardOverview);
 app.use('/api/dsa', requireUser, dsa);
