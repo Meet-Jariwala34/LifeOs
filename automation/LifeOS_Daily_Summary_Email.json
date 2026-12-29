@@ -1,0 +1,223 @@
+{
+  "name": "LifeOS Daily Summary — Email + Dashboard",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 23 * * *"
+            }
+          ]
+        }
+      },
+      "id": "1616ffd7-0cf0-47ad-91de-3195d710bb4c",
+      "name": "Daily at 11 PM IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b435f9f7-4009-4db6-8147-9a8b8afaee96",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lifeos-c2s3.onrender.com/api/automation/daily-summary",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"deliverEmail\":true}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "43cea90e-7b07-40b3-af3c-e370b1ea77bf",
+      "name": "Generate and claim report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        250,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "94ef1f78-4fc5-49ca-95b8-e86232170f6f",
+              "leftValue": "={{ $json.shouldSend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7f9800e9-492c-4f00-9291-0156864f0b64",
+      "name": "Email delivery claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "REPLACE_WITH_YOUR_PRIVATE_EMAIL",
+        "subject": "={{ 'LifeOS Daily Summary | ' + $json.report.date + ' (IST)' }}",
+        "emailType": "text",
+        "message": "={{ $json.report.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "255eb7ba-e68b-4f8e-a1e7-8de63b04dc8e",
+      "name": "Send email with Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        750,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://lifeos-c2s3.onrender.com/api/automation/daily-summary/' + $('Generate and claim report').first().json.report.date + '/email-sent' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({claimId: $('Generate and claim report').first().json.claimId}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "402df321-593e-4087-8d9f-b58290bff05f",
+      "name": "Confirm email delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {},
+      "id": "3784ade4-b3d9-4931-8340-307926ab2493",
+      "name": "Already saved or claimed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        750,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Daily at 11 PM IST": {
+      "main": [
+        [
+          {
+            "node": "Generate and claim report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Generate and claim report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate and claim report": {
+      "main": [
+        [
+          {
+            "node": "Email delivery claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email delivery claimed?": {
+      "main": [
+        [
+          {
+            "node": "Send email with Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already saved or claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email with Gmail": {
+      "main": [
+        [
+          {
+            "node": "Confirm email delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "executionTimeout": 300,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

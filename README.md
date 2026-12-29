@@ -52,4 +52,4 @@ The server tests cover study-day boundaries, revision intervals, candidate selec
 
 ### Daily summary automation
 
-Import the [daily summary workflow](automation/LifeOS_Daily_Summary.json), then follow [secure setup and testing](automation/README.md). The daily report is saved to MongoDB and displayed on the authenticated dashboard before Telegram delivery. No additional application database is required.
+Import the [email daily summary workflow](automation/LifeOS_Daily_Summary_Email.json), then follow [secure setup and testing](automation/README.md). The daily report is saved to MongoDB and displayed on the authenticated dashboard before Gmail API delivery. The legacy Telegram workflow is retained as an inactive optional alternative. No additional application database is required.

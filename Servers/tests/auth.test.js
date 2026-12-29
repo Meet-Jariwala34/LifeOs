@@ -28,6 +28,11 @@ test('automation key is restricted to callback routes', async () => {
   const headers = {'X-LifeOS-Automation-Key':process.env.N8N_CALLBACK_SECRET};
   assert.equal((await request('/dashboard',{headers})).status,401);
   assert.equal((await request('/daily-summaries',{headers})).status,401);
+  assert.equal((await request('/daily-summaries/2026-12-29/retry-email',{...json({confirmedNotDelivered:true}),headers:{...headers,'Content-Type':'application/json'}})).status,401);
+  assert.equal((await request('/automation/daily-summary',json({deliverEmail:true}))).status,401);
+  assert.equal((await request('/automation/daily-summary',{...json({deliverEmail:true,deliverTelegram:true}),headers:{...headers,'Content-Type':'application/json'}})).status,400);
+  assert.equal((await request('/automation/daily-summary/2026-12-29/email-sent',{...json({}),headers:{...headers,'Content-Type':'application/json'}})).status,400);
+
   assert.equal((await request('/daily-summaries/2026-12-29/retry-telegram',{...json({confirmedNotDelivered:true}),headers:{...headers,'Content-Type':'application/json'}})).status,401);
   assert.equal((await request('/automation/daily-summary',json({deliverTelegram:true}))).status,401);
   assert.equal((await request('/automation/daily-summary',{...json({deliverTelegram:'true'}),headers:{...headers,'Content-Type':'application/json'}})).status,400);

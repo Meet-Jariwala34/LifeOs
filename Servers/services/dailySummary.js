@@ -60,22 +60,24 @@ async function collectMetrics(models, now, bounds = calendarBounds(now)) {
 
 function publicReport(report) {
   if (!report) return null;
-  const { date, generatedAt, metrics, text, telegramStatus, telegramSentAt } = report;
-  return { date, generatedAt, metrics, text, telegramStatus, telegramSentAt };
+  const { date, generatedAt, metrics, text, telegramStatus, telegramSentAt, emailStatus, emailSentAt } = report;
+  return { date, generatedAt, metrics, text, telegramStatus, telegramSentAt, emailStatus: emailStatus || 'pending', emailSentAt };
 }
 
 // Inject model dependencies for deterministic tests; production uses real MongoDB models.
 function createDailySummaryService(models) {
   const DailySummary = models.DailySummary;
   return {
-    async generate({ deliverTelegram = false, now = new Date() } = {}) {
+    async generate({ deliverTelegram = false, deliverEmail = false, now = new Date() } = {}) {
+      if (deliverTelegram && deliverEmail) throw new TypeError('Choose one delivery channel.');
+      const channel = deliverEmail ? 'email' : deliverTelegram ? 'telegram' : null;
       const bounds = calendarBounds(now);
       let report = await DailySummary.findById(bounds.date).lean();
       if (!report) {
         const metrics = await collectMetrics(models, now, bounds);
         const snapshot = {
           _id: bounds.date, date: bounds.date, generatedAt: now,
-          metrics, text: formatSummary(bounds.date, metrics), telegramStatus: 'pending'
+          metrics, text: formatSummary(bounds.date, metrics), telegramStatus: 'pending', emailStatus: 'pending'
         };
         try {
           report = await DailySummary.findOneAndUpdate(
@@ -89,35 +91,38 @@ function createDailySummaryService(models) {
           if (!report) throw error;
         }
       }
-      if (!deliverTelegram) return { report: publicReport(report), shouldSend: false };
-      // Atomic, single-winner claim. An ambiguous Telegram send is NOT automatically retried.
+      if (!channel) return { report: publicReport(report), shouldSend: false };
+      // One atomic claim per channel. Missing status on older reports is eligible.
+      // An ambiguous provider send is NOT automatically retried.
       const claimId = randomUUID();
       const claimed = await DailySummary.findOneAndUpdate(
-        { _id: bounds.date, telegramStatus: 'pending' },
-        { $set: { telegramStatus: 'claimed', telegramClaimId: claimId, telegramClaimedAt: now } },
+        { _id: bounds.date, [channel + 'Status']: { $in: ['pending', null] } },
+        { $set: { [channel + 'Status']: 'claimed', [channel + 'ClaimId']: claimId, [channel + 'ClaimedAt']: now } },
         { new: true }
       ).lean();
       return claimed
         ? { report: publicReport(claimed), shouldSend: true, claimId }
         : { report: publicReport(await DailySummary.findById(bounds.date).lean()), shouldSend: false };
     },
-    async confirm(date, claimId, now = new Date()) {
+    async confirm(date, claimId, now = new Date(), channel = 'telegram') {
+      if (!['telegram', 'email'].includes(channel)) throw new TypeError('Invalid channel.');
       const sent = await DailySummary.findOneAndUpdate(
-        { _id: date, telegramClaimId: claimId, telegramStatus: 'claimed' },
-        { $set: { telegramStatus: 'sent', telegramSentAt: now } },
+        { _id: date, [channel + 'ClaimId']: claimId, [channel + 'Status']: 'claimed' },
+        { $set: { [channel + 'Status']: 'sent', [channel + 'SentAt']: now } },
         { new: true }
       ).lean();
       if (sent) return publicReport(sent);
       // Idempotent acknowledgement without changing the original sent timestamp.
       const existing = await DailySummary.findById(date).lean();
-      if (existing?.telegramStatus === 'sent' && existing.telegramClaimId === claimId) return publicReport(existing);
+      if (existing?.[channel + 'Status'] === 'sent' && existing[channel + 'ClaimId'] === claimId) return publicReport(existing);
       return null;
     },
-    async release(date, now = new Date()) {
+    async release(date, now = new Date(), channel = 'telegram') {
+      if (!['telegram', 'email'].includes(channel)) throw new TypeError('Invalid channel.');
       if (date !== calendarBounds(now).date) return null;
       const released = await DailySummary.findOneAndUpdate(
-        { _id: date, telegramStatus: 'claimed', telegramClaimedAt: { $lte: new Date(now.getTime() - 5 * 60_000) } },
-        { $set: { telegramStatus: 'pending' }, $unset: { telegramClaimId: 1, telegramClaimedAt: 1 } },
+        { _id: date, [channel + 'Status']: 'claimed', [channel + 'ClaimedAt']: { $lte: new Date(now.getTime() - 5 * 60_000) } },
+        { $set: { [channel + 'Status']: 'pending' }, $unset: { [channel + 'ClaimId']: 1, [channel + 'ClaimedAt']: 1 } },
         { new: true }
       ).lean();
       return publicReport(released);

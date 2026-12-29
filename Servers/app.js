@@ -54,8 +54,10 @@ app.get('/api/projects/daily-summary', requireUserOrAutomation, getDailySummary)
 
 app.post('/api/automation/daily-summary', requireUserOrAutomation, dailySummary.generate);
 app.post('/api/automation/daily-summary/:date/telegram-sent', requireUserOrAutomation, dailySummary.confirm);
+app.post('/api/automation/daily-summary/:date/email-sent', requireUserOrAutomation, dailySummary.confirmEmail);
 app.get('/api/daily-summaries', requireUser, dailySummary.history);
 app.post('/api/daily-summaries/:date/retry-telegram', requireUser, dailySummary.release);
+app.post('/api/daily-summaries/:date/retry-email', requireUser, dailySummary.releaseEmail);
 
 app.get('/api/dashboard', requireUser, dashboardOverview);
 app.use('/api/dsa', requireUser, dsa);
