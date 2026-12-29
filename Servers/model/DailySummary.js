@@ -20,7 +20,12 @@ const schema = new mongoose.Schema({
   telegramStatus: { type: String, enum: ['pending', 'claimed', 'sent'], required: true },
   telegramClaimId: String,
   telegramClaimedAt: Date,
-  telegramSentAt: Date
+  telegramSentAt: Date,
+  // Additive: reports created before email support have no email fields.
+  emailStatus: { type: String, enum: ['pending', 'claimed', 'sent'], default: 'pending' },
+  emailClaimId: String,
+  emailClaimedAt: Date,
+  emailSentAt: Date
 }, { versionKey: false });
 
 module.exports = mongoose.model('DailySummary', schema);

@@ -10,7 +10,8 @@ function fixture() {
   const stored = new Map();
   const query = value => ({ lean: async () => value == null ? null : structuredClone(value) });
   const match = (doc, filter) => Object.entries(filter).every(([key, value]) =>
-    value && typeof value === 'object' && '$lte' in value ? doc[key] <= value.$lte : doc[key] === value
+    value && typeof value === 'object' && '$lte' in value ? doc[key] <= value.$lte :
+    value && typeof value === 'object' && '$in' in value ? value.$in.includes(doc[key] ?? null) : doc[key] === value
   );
   const DailySummary = {
     findById: id => query(stored.get(id)),
@@ -111,4 +112,54 @@ test('workflow is inactive, uses IST, authenticated API, conditional send and sa
   assert.equal(workflow.connections['Telegram delivery claimed?'].main[0][0].node,'Send Telegram report');
   assert.equal(workflow.connections['Telegram delivery claimed?'].main[1][0].node,'Already saved or claimed');
   assert.equal(workflow.connections['Send Telegram report'].main[0][0].node,'Confirm Telegram delivery');
+});
+
+test('email claims are independent of Telegram and work on legacy reports without email fields', async () => {
+  const f = fixture();
+  const service = createDailySummaryService(f.models);
+  const old = await service.generate({ now:instant, deliverTelegram:true });
+  await service.confirm('2026-12-29',old.claimId,instant);
+  delete f.stored.get('2026-12-29').emailStatus;
+  const results = await Promise.all([1,2].map(() => service.generate({ now:instant, deliverEmail:true })));
+  assert.equal(results.filter(r=>r.shouldSend).length,1);
+  const claim = results.find(r=>r.shouldSend);
+  assert.equal(claim.report.telegramStatus,'sent');
+  assert.equal(claim.report.emailStatus,'claimed');
+  assert.equal(claim.report.emailClaimId,undefined);
+  assert.equal(await service.confirm('2026-12-29',claim.claimId,instant,'telegram'),null);
+  const sent = await service.confirm('2026-12-29',claim.claimId,instant,'email');
+  assert.equal(sent.emailStatus,'sent');
+  assert.equal(sent.telegramStatus,'sent');
+  assert.equal((await service.generate({now:instant,deliverEmail:true})).shouldSend,false);
+  assert.equal(f.stored.size,1);
+});
+
+test('email release is owner-controlled, time-gated and does not change legacy Telegram status', async () => {
+  const f = fixture();
+  const service = createDailySummaryService(f.models);
+  const email = await service.generate({ now:instant, deliverEmail:true });
+  assert.equal(await service.release('2026-12-29',new Date(instant.getTime()+60_000),'email'),null);
+  const released = await service.release('2026-12-29',new Date(instant.getTime()+360_000),'email');
+  assert.equal(released.emailStatus,'pending');
+  assert.equal(released.telegramStatus,'pending');
+  assert.equal(await service.confirm('2026-12-29',email.claimId,instant,'email'),null);
+  await assert.rejects(service.generate({now:instant,deliverEmail:true,deliverTelegram:true}),/Choose one/);
+});
+
+test('email workflow is inactive, uses Gmail HTTPS API, guards sends and contains no credential IDs', () => {
+  const workflow = JSON.parse(readFileSync(path.join(__dirname,'../../automation/LifeOS_Daily_Summary_Email.json'),'utf8'));
+  assert.equal(workflow.active,false);
+  assert.equal(workflow.settings.timezone,'Asia/Kolkata');
+  const claim = workflow.nodes.find(n=>n.name==='Generate and claim report');
+  assert.deepEqual(JSON.parse(claim.parameters.jsonBody),{deliverEmail:true});
+  const sender = workflow.nodes.find(n=>n.type==='n8n-nodes-base.gmail');
+  assert.equal(sender.parameters.sendTo,'REPLACE_WITH_YOUR_PRIVATE_EMAIL');
+  assert.equal(sender.parameters.operation,'send');
+  assert.equal(sender.parameters.emailType,'text');
+  assert.equal(sender.retryOnFail,undefined);
+  assert.equal(workflow.nodes.some(n=>n.credentials),false);
+  assert.equal(workflow.nodes.some(n=>n.type.includes('telegram')),false);
+  assert.equal(workflow.connections['Email delivery claimed?'].main[0][0].node,'Send email with Gmail');
+  assert.equal(workflow.connections['Email delivery claimed?'].main[1][0].node,'Already saved or claimed');
+  assert.match(workflow.nodes.find(n=>n.name==='Confirm email delivery').parameters.url,/email-sent/);
 });

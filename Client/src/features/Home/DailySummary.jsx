@@ -33,10 +33,10 @@ export default function DailySummary() {
   }, [loadReports]);
   const report = reports.find(item => item.date === selectedDate);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const allowRetry = async () => {
-    if (!window.confirm('Check that the n8n execution has stopped and no Telegram message arrived. Allowing a retry after delivery could send a duplicate. Continue?')) return;
+  const allowRetry = async channel => {
+    if (!window.confirm('Check that the n8n execution has stopped and no message was sent (check Gmail Sent and inbox for email). Allowing a retry after delivery could send a duplicate. Continue?')) return;
     try {
-      await API.post('/daily-summaries/' + report.date + '/retry-telegram', { confirmedNotDelivered: true });
+      await API.post('/daily-summaries/' + report.date + '/retry-' + channel, { confirmedNotDelivered: true });
       await loadReports();
     } catch (e) {
       setError(e.response?.data?.message || 'Could not allow a retry.');
@@ -64,8 +64,10 @@ export default function DailySummary() {
           ['Nutrition', [report.metrics.calories == null ? null : report.metrics.calories + ' kcal', report.metrics.protein == null ? null : report.metrics.protein + ' g protein'].filter(Boolean).join(' · ') || 'Not logged']
         ].map(([label, value]) => <div className="dashboard-list-row" key={label}><div><strong>{label}</strong><small>{value}</small></div></div>)}
       </div>
-      <p className="muted">Telegram: {statusText[report.telegramStatus] || 'Unknown'} · snapshot at {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: 'numeric' }).format(new Date(report.generatedAt))} IST</p>
-      {report.telegramStatus === 'claimed' && report.date === today && <button className="text-button" type="button" onClick={allowRetry}>Allow Telegram retry</button>}
+      <p className="muted">Email: {statusText[report.emailStatus || 'pending'] || 'Unknown'} · snapshot at {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: 'numeric' }).format(new Date(report.generatedAt))} IST</p>
+      {report.emailStatus === 'claimed' && report.date === today && <button className="text-button" type="button" onClick={() => allowRetry('email')}>Allow email retry</button>}
+      {['sent', 'claimed'].includes(report.telegramStatus) && <p className="muted">Telegram (legacy): {statusText[report.telegramStatus]}</p>}
+      {report.telegramStatus === 'claimed' && report.date === today && <button className="text-button" type="button" onClick={() => allowRetry('telegram')}>Allow Telegram retry</button>}
     </>}
   </section>;
 }
