@@ -22,6 +22,7 @@ const ModuleSchema = new mongoose.Schema({
 const ProjectSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true }, // e.g., 'Instagram Clone'
   description: { type: String, required: true },
+  techStack: [{ type: String }],
   modules: [ModuleSchema], // Array of child feature components
   repositoryUrl: { type: String, default: '' },
   liveUrl: { type: String, default: '' },

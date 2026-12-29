@@ -62,7 +62,7 @@ exports.addProjectWithAI = async (req, res) => {
         title,
         description,
         baseTech
-      });
+      }, { timeout: 15000 });
 
       // 3. Extract the pristine techStack and modules arrays returned by n8n
       const { techStack, modules } = n8nResponse.data;
@@ -118,6 +118,8 @@ exports.toggleStepCompletion = async (req, res) => {
     if (!targetStep) return res.status(404).json({ success: false, message: 'Checklist step unlocated' });
 
     // Apply the checked value change state
+    if (typeof isCompleted !== 'boolean') return res.status(400).json({ success: false, message: 'isCompleted must be a boolean.' });
+    if (targetStep.isCompleted === isCompleted) return res.json({ success: true, data: project });
     targetStep.isCompleted = isCompleted;
     project.updatedAt = Date.now();
 
@@ -126,10 +128,10 @@ exports.toggleStepCompletion = async (req, res) => {
 
     // 🚀 AUTOMATION CROSS-SYNC HOOK TRIGGER:
     // If you explicitly check a box off to true, fire the background creator hook!
-    if (isCompleted === true || isCompleted === 'true') {
+    if (isCompleted === true) {
       // Passes: Feature/Step Name (e.g. "Setup Redis Caching"), Category, Parent Project Name (e.g. "PageFlow")
       await autoTriggerContentTask(
-        targetStep.name || targetStep.title || 'Subfeature Block', 
+        targetStep.text || 'Project step',
         'Project', 
         project.title
       );
@@ -275,22 +277,24 @@ exports.createAITask = async (req, res) => {
     try {
         const { title, description, steps } = req.body;
 
-        if (!title || !title.trim()) {
+        if (typeof title !== 'string' || !title.trim() || title.length > 200) {
             return res.status(400).json({ success: false, message: "Objective title is required." });
         }
 
         // 1. Map n8n's flat string array cleanly to your TaskStepSchema format
-        const formattedSteps = Array.isArray(steps) 
-            ? steps.map(stepText => ({
-                text: stepText,
-                isCompleted: false
-              }))
-            : [];
+        if (!Array.isArray(steps) || steps.length < 1 || steps.length > 100 ||
+            steps.some(step => typeof step !== 'string' || !step.trim() || step.length > 500)) {
+            return res.status(400).json({ success: false, message: 'Provide 1-100 non-empty checklist steps (500 characters each).' });
+        }
+        if (description != null && (typeof description !== 'string' || description.length > 5000)) {
+            return res.status(400).json({ success: false, message: 'Description must be text (up to 5000 characters).' });
+        }
+        const formattedSteps = steps.map(step => ({ text: step.trim(), isCompleted: false }));
 
         // 2. Instantiate using the clean, standalone Task model
         const newLifeTask = new Task({
             title: title.trim(),
-            description: description ? description.trim() : "AI Generated Workspace Roadmap",
+            description: description ? description.trim() : '',
             steps: formattedSteps,
             status: "pending"
         });
@@ -384,20 +388,18 @@ exports.toggleTaskStep = async (req, res) => {
 exports.getDailySummary = async (req, res) => {
     try {
         // 1. Fetch current real-world calendar date inside India (e.g., "2026-06-04" at 2:00 AM)
-        const yesterdayStart = new Date();
+        const reportingDateString = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+        const yesterdayStart = new Date(Date.parse(reportingDateString + 'T00:00:00Z') - 330 * 60_000);
 
         // Clone it so we have two separate instances
-        const yesterdayEnd = new Date(yesterdayStart);
+        const yesterdayEnd = new Date(yesterdayStart.getTime() + 86_400_000);
 
         // 2. Set the boundaries
-        yesterdayStart.setHours(0, 0, 0, 0);
-        yesterdayEnd.setDate(yesterdayEnd.getDate() + 1)// Yesterday at Midnight
-        yesterdayEnd.setHours(23, 59, 59, 999); 
-        const reportingDateString = yesterdayStart.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
         // 5. Fire Core Queries using absolute, pre-casted ISO strings
         const completedTasksToday = await Task.find({
             status: 'completed',
-            updatedAt: { $gte:yesterdayStart,  $lte: yesterdayEnd }
+            updatedAt: { $gte:yesterdayStart,  $lt: yesterdayEnd }
         });
         const activeTasksCount = await Task.countDocuments({ status: { $ne: 'completed' } });
 
@@ -406,7 +408,7 @@ exports.getDailySummary = async (req, res) => {
         // Your target date of "2026-06-03T11:26:42" falls directly between these two boundaries.
         const dsaSolvedTodayList = await DSA.find({
             revisionStage : { $ne : 0 },
-            lastSolvedAt: {$gte:yesterdayStart, $lte: yesterdayEnd }
+            lastSolvedAt: {$gte:yesterdayStart, $lt: yesterdayEnd }
         });
 
         // 6. DYNAMIC PROJECT PROGRESS TRACKER
@@ -427,7 +429,7 @@ exports.getDailySummary = async (req, res) => {
 
         const contentStagedYesterday = await contetModel.find({
             status: 'Staged',
-            updatedAt: { $gte: yesterdayStart, $lte: yesterdayEnd }
+            updatedAt: { $gte: yesterdayStart, $lt: yesterdayEnd }
         });
 
         const targetBodyTelemetry = await BodyLog.findOne({ date: reportingDateString });

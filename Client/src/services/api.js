@@ -1,17 +1,20 @@
-// client/src/services/api.js
 import axios from 'axios';
+import { readSession, clearSession } from './session';
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_BACKEND_URL || 'http://localhost:5000/api' // Points directly to your Express backend port
+  baseURL: import.meta.env.VITE_API_BACKEND_URL || 'http://localhost:5000/api',
+  timeout: 20000
 });
 
-// Interceptor to inject your login token automatically
-API.interceptors.request.use((config) => {
-  const token = localStorage.getItem('lifeos_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+API.interceptors.request.use(config => {
+  const session = readSession();
+  if (session) config.headers.Authorization = `Bearer ${session.token}`;
   return config;
 });
-
+API.interceptors.response.use(response => response, error => {
+  if (error.response?.status === 401 && !error.config?.url?.endsWith('/auth/login')) {
+    clearSession();
+  }
+  return Promise.reject(error);
+});
 export default API;

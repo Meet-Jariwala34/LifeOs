@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import API from '../../services/api';
 
 const AddSection = () => {
@@ -13,6 +12,8 @@ const AddSection = () => {
     // Data inputs
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
+    const [mode, setMode] = useState('manual');
+    const [manualSteps, setManualSteps] = useState('');
 
     // State arrays mapped exactly to your Project component logic
     const [tasks, setTasks] = useState([]);
@@ -23,11 +24,7 @@ const AddSection = () => {
         if (!isBackgroundSync) setLoading(true);
         try {
             // Setting a minimum loading delay to keep the transition smooth
-            const minimumDelayPromise = new Promise(resolve => setTimeout(resolve, 1000));
-            const [response] = await Promise.all([
-                API.get('/task/allTask'), // Targets your custom endpoint: router.get('/allTask', getAllTasks)
-                minimumDelayPromise
-            ]);
+            const response = await API.get('/task/allTask');
 
             if (response.data.success) {
                 const allTasks = response.data.data || [];
@@ -100,15 +97,20 @@ const AddSection = () => {
         setStatus({ type: '', message: '' });
 
         try {
-            const response = await API.post('/task/input', {
-                title: title.trim(),
-                description: description.trim()
-            });
+            const steps = manualSteps.split('\n').map(step => step.trim()).filter(Boolean);
+            if (mode === 'manual' && !steps.length) {
+                setStatus({ type: 'error', message: 'Add at least one checklist step.' });
+                return;
+            }
+            const response = mode === 'manual'
+                ? await API.post('/task/create', { title: title.trim(), description: description.trim(), steps })
+                : await API.post('/task/input', { title: title.trim(), description: description.trim() });
 
             if (response.data.success) {
-                setStatus({ type: 'success', message: '🚀 Telemetry synchronized! Compiling AI task lines...' });
+                setStatus({ type: 'success', message: mode === 'manual' ? 'Task created.' : 'AI request sent to your workflow.' });
                 setTitle('');
                 setDescription('');
+                setManualSteps('');
                 
                 // Allow user to see success alert, then hide modal and refresh background arrays
                 setTimeout(() => {
@@ -119,7 +121,7 @@ const AddSection = () => {
             }
         } catch (error) {
             console.error(error);
-            setStatus({ type: 'error', message: '❌ Automation routing network handshake failed.' });
+            setStatus({ type: 'error', message: error.response?.data?.message || 'Could not create the task. Try again.' });
         } finally {
             setFormLoading(false);
         }
@@ -130,7 +132,7 @@ const AddSection = () => {
     const completedHistory = tasks.filter(t => t.status === 'completed');
 
     return (
-        <div className="w-full h-screen bg-[#0a0a0a] text-zinc-100 p-4 md:p-6 antialiased font-sans flex relative min-h-[calc(100vh-4rem)] overflow-hidden">
+        <div className="w-full min-h-full bg-[#0a0a0a] text-zinc-100 p-4 md:p-6 antialiased font-sans flex relative min-w-0">
             
             {/* 📊 LEFT/CENTER COMPONENT PANEL: MAIN CONTENT VIEW */}
             <div className={`flex-1 transition-all duration-300 ${isSidebarOpen ? 'lg:mr-[400px]' : 'mr-0'}`}>
@@ -150,7 +152,7 @@ const AddSection = () => {
                         onClick={() => setIsModalOpen(true)}
                         className="bg-white text-black hover:bg-zinc-200 font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition active:scale-[0.98] shadow-md whitespace-nowrap self-start sm:self-center"
                     >
-                        <span className="text-sm">+</span> Initialize New AI Task
+                        <span className="text-sm">+</span> New task
                     </button>
                 </div>
 
@@ -327,14 +329,18 @@ const AddSection = () => {
 
                         <div className="mb-5 pr-6">
                             <h3 className="text-base font-semibold text-white tracking-tight flex items-center gap-2">
-                                🧠 Construct AI Action Matrix
+                                Create a task
                             </h3>
                             <p className="text-zinc-400 text-xs mt-1 leading-relaxed">
-                                Enter your target curriculum or engineering roadmap goals. This request triggers n8n to command Gemini to scaffold sequential checklists.
+                                Create a checklist yourself or ask your configured n8n workflow to generate one.
                             </p>
                         </div>
 
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            <div className="flex flex-wrap gap-2">
+                                <button type="button" className={mode === 'manual' ? 'primary-button' : 'secondary-button'} onClick={() => setMode('manual')} aria-pressed={mode === 'manual'}>Manual checklist</button>
+                                <button type="button" className={mode === 'ai' ? 'primary-button' : 'secondary-button'} onClick={() => setMode('ai')} aria-pressed={mode === 'ai'}>AI blueprint</button>
+                            </div>
                             <div>
                                 <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1.5">Objective Title</label>
                                 <input 
@@ -359,6 +365,10 @@ const AddSection = () => {
                                 />
                             </div>
 
+                            {mode === 'manual' && <div>
+                                <label htmlFor="manual-steps" className="block text-xs text-zinc-300 mb-1.5">Checklist steps (one per line)</label>
+                                <textarea id="manual-steps" rows="4" value={manualSteps} onChange={e => setManualSteps(e.target.value)} placeholder="Plan the feature&#10;Implement the API&#10;Test the workflow" className="w-full px-3 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-white text-sm" required disabled={formLoading}/>
+                            </div>}
                             <div className="flex items-center gap-3 justify-end pt-2">
                                 <button
                                     type="button"
@@ -380,7 +390,7 @@ const AddSection = () => {
                                             <div className="h-3 w-3 border-2 border-zinc-500 border-t-zinc-300 rounded-full animate-spin" />
                                             <span>Compiling...</span>
                                         </>
-                                    ) : "Compile Strategy"}
+                                    ) : mode === "manual" ? "Create task" : "Generate blueprint"}
                                 </button>
                             </div>
                         </form>

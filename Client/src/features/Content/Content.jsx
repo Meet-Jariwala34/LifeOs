@@ -82,12 +82,12 @@ export default function ContentStudio() {
 
   return (
     loading ? (
-      <div className="flex flex-col items-center justify-center space-y-3 w-full bg-[#0a0a0a] h-screen">
+      <div className="flex flex-col items-center justify-center space-y-3 w-full bg-[#0a0a0a] min-h-[60vh]">
         <div className="h-6 w-6 rounded-full border border-t-white border-zinc-800 animate-spin" />
         <span className="font-mono text-[9px] text-gray-500 uppercase tracking-widest animate-pulse">Syncing Studio Nodes...</span>
       </div>
     ) : (
-      <div className="flex-1 h-screen overflow-y-auto bg-[#0a0a0a] text-zinc-100 p-10 space-y-8 animate-fade-in font-sans relative">
+      <div className="flex-1 min-w-0 min-h-full bg-[#0a0a0a] text-zinc-100 p-5 md:p-8 space-y-8 animate-fade-in font-sans relative">
         
         {/* HEADER CONTROL DASHBOARD */}
         <div className="flex items-center justify-between border-b border-zinc-900 pb-5">

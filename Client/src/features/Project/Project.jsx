@@ -25,11 +25,7 @@ export default function Project() {
 const fetchProjects = async () => {
   setLoading(true);
   try {
-    const minimumDelayPromise = new Promise(resolve => setTimeout(resolve, 1500));
-    const [response] = await Promise.all([
-      API.get('/projects/all'),
-      minimumDelayPromise
-    ]);
+    const response = await API.get('/projects/all');
     
     if (response.data.success) {
       const allProjects = response.data.data;
@@ -85,7 +81,7 @@ const fetchProjects = async () => {
   };
 
   return (
-    <div className="flex-1 h-screen overflow-y-auto bg-[#0a0a0a] text-zinc-100 p-10 space-y-8 font-sans relative">
+    <div className="flex-1 min-w-0 min-h-full bg-[#0a0a0a] text-zinc-100 p-5 md:p-8 space-y-8 font-sans relative">
       <div className="flex items-center justify-between">
         <div className="text-left">
           <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono">Project Lab</h1>

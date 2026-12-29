@@ -5,7 +5,6 @@ const ContentTaskSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   associatedType: { type: String, required: true, enum: ['DSA', 'Project', 'General'] },
   relatedProjectName: { type: String, default: '', trim: true },
-  status: { type: String, required: true, enum: ['Planned', 'Processing', 'Completed'], default: 'Planned' },
   
   status: { type: String, required: true, enum: ['Planned', 'Processing', 'Staged', 'Completed'], default: 'Planned' },
   // 🎯 PRE-GENERATED PRODUCTION DATA STAGED BY n8n
