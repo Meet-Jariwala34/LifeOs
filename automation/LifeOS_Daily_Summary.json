@@ -1,0 +1,221 @@
+{
+  "name": "LifeOS Daily Summary — Telegram + Dashboard",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 23 * * *"
+            }
+          ]
+        }
+      },
+      "id": "4f61ad4a-ca65-407e-97e6-8d41b9c61d1e",
+      "name": "Daily at 11 PM IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "82f33566-289b-4c75-83ac-961ee62f75a8",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lifeos-c2s3.onrender.com/api/automation/daily-summary",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"deliverTelegram\":true}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "f157e9ca-3d3a-4e80-a066-c0370daedaea",
+      "name": "Generate and claim report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        250,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "94ef1f78-4fc5-49ca-95b8-e86232170f6f",
+              "leftValue": "={{ $json.shouldSend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9b0c99ab-ca74-4650-adf5-dacc51831f6d",
+      "name": "Telegram delivery claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "REPLACE_WITH_PRIVATE_CHAT_ID",
+        "text": "={{ $json.report.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "80b260d0-6616-497e-b466-b4f26e2db351",
+      "name": "Send Telegram report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        750,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://lifeos-c2s3.onrender.com/api/automation/daily-summary/' + $('Generate and claim report').first().json.report.date + '/telegram-sent' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({claimId: $('Generate and claim report').first().json.claimId}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "2351818e-55e6-4c00-bae8-937c1a00ffa2",
+      "name": "Confirm Telegram delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {},
+      "id": "ae34f2a8-0d9c-4b78-aaee-54af56174553",
+      "name": "Already saved or claimed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        750,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Daily at 11 PM IST": {
+      "main": [
+        [
+          {
+            "node": "Generate and claim report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Generate and claim report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate and claim report": {
+      "main": [
+        [
+          {
+            "node": "Telegram delivery claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram delivery claimed?": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already saved or claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram report": {
+      "main": [
+        [
+          {
+            "node": "Confirm Telegram delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "executionTimeout": 300,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}
