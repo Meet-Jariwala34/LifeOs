@@ -47,7 +47,9 @@ export default function Home() {
       const response = await API.get('/dashboard', { signal });
       if (!signal?.aborted) setData(response.data);
     } catch (err) {
-      if (!signal?.aborted) setError(err.response?.data?.message || 'Could not load your workspace. Try again.');
+      if (!signal?.aborted) setError(err.response?.status === 404
+        ? 'The dashboard API is missing. The backend may still be running an older deployment. Try again after it has been updated.'
+        : err.response?.data?.message || 'Could not load your workspace. Try again.');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }

@@ -6,6 +6,7 @@ const { createLoginLimit } = require('../middleware/loginLimit');
 
 let server, base, token;
 const password = 'test-only-password';
+process.env.FRONTEND_URL = 'https://example.invalid';
 process.env.JWT_SECRET = 'test-only-secret-32-bytes-or-more-not-for-production';
 process.env.N8N_CALLBACK_SECRET = 'test-only-automation-key-not-for-production';
 before(async () => {
@@ -42,7 +43,14 @@ test('password sign-in issues scoped JWT; malformed, modified and expired tokens
 });
 test('unknown CORS origins are rejected and readiness reflects database disconnect', async () => {
   assert.equal((await request('/auth/me',{headers:{Origin:'https://untrusted.example'}})).status,403);
-  assert.equal((await request('/ready')).status,503);
+  const ready = await request('/ready');
+  assert.equal(ready.status,503);
+  assert.equal((await ready.json()).apiVersion,2);
+  assert.deepEqual(await (await request('/version')).json(),{apiVersion:2});
+  assert.equal((await request('/dashboard',{headers:{Authorization:'Bearer '+token}})).status,503);
+  const preflight = await request('/dashboard',{method:'OPTIONS',headers:{Origin:'https://example.invalid','Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'Authorization'}});
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'),'https://example.invalid');
 });
 test('rate limiter blocks repeated attempts and resets after its window', () => {
   let time = 0, allowed = 0, blocked = 0;

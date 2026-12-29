@@ -1,8 +1,9 @@
 import axios from 'axios';
+import { resolveApiUrl } from '../config/apiUrl.mjs';
 import { readSession, clearSession } from './session';
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_BACKEND_URL || 'http://localhost:5000/api',
+  baseURL: resolveApiUrl(import.meta.env.VITE_API_BACKEND_URL, { production: import.meta.env.PROD }),
   timeout: 20000
 });
 
